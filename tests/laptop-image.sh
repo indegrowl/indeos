@@ -17,6 +17,9 @@ check_desktop() {
   assert_pkg sway swayidle foot mesa-dri-drivers jetbrains-mono-fonts NetworkManager NetworkManager-wifi \
              NetworkManager-tui iwlwifi-mvm-firmware intel-gpu-firmware tailscale mosh openssh-clients openssh-server sudo
   assert_no_pkg pipewire pulseaudio bluez cups avahi ModemManager flatpak udisks2 sddm greetd power-profiles-daemon tuned
+  # No password on this laptop, so no screen locker (swayidle only blanks the screen)
+  assert_no_pkg swaylock
+  check "no sway config starts swaylock" "! grep -rqsE '^[^#]*swaylock' /etc/sway /usr/share/sway"
   assert_enabled NetworkManager.service
   assert_enabled tailscaled.service
   assert_grep '--autologin indegrowl' '/usr/lib/systemd/system/getty@tty1.service.d/autologin.conf'
