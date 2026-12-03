@@ -11,6 +11,15 @@ else
   fail "bluebuild generate recipes/bastion.yml ($(tail -5 "$out.log" | tr '\n' ' '))"
 fi
 
+out2="$(mktemp)"
+if bluebuild generate -d recipes/indeos-remote.yml -o "$out2" >"$out2.log" 2>&1; then
+  ok "bluebuild generate recipes/indeos-remote.yml"
+else
+  fail "bluebuild generate recipes/indeos-remote.yml ($(tail -5 "$out2.log" | tr '\n' ' '))"
+fi
+grep -qx 'name: indeos' recipes/indeos-remote.yml && ok "laptop image is named indeos" || fail "laptop image not named indeos"
+grep -qx 'base-image: quay.io/fedora/fedora-bootc' recipes/indeos-remote.yml && ok "laptop base is fedora-bootc" || fail "laptop base is not fedora-bootc"
+
 [[ ! -e recipes/indeos.yml ]] && ok "recipes/indeos.yml removed" || fail "recipes/indeos.yml still exists"
 [[ ! -e modules ]] && ok "top-level modules/ removed" || fail "top-level modules/ still exists"
 
