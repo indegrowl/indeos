@@ -1,7 +1,10 @@
 #!/bin/sh
-# swayidle's idle-suspend: suspend, unless remote access (sshd) is on, so an
-# SSH session from bastion isn't cut off. Closing the lid still suspends.
-if systemctl is-active --quiet sshd.service; then
-  exit 0
-fi
+# swayidle's idle-suspend. While remote access is on (sshd running, or an SSH
+# session still open after sshd stopped), wait and check again; suspend once
+# it ends. Any input makes swayidle's resume command kill this wait.
+# Closing the lid still suspends regardless.
+poll="${IDLE_POLL:-60}"
+while systemctl is-active --quiet sshd.service || pgrep -x sshd-session >/dev/null; do
+  sleep "$poll"
+done
 exec systemctl suspend

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Make drop the default firewall zone. The image sets it at build time, but
+# ostree's /etc merge keeps a locally changed firewalld.conf on rebase, which
+# would leave a more open zone in charge of Wi-Fi.
+set -euo pipefail
+if [[ "$(firewall-offline-cmd --get-default-zone)" != drop ]]; then
+  firewall-offline-cmd --set-default-zone=drop
+fi

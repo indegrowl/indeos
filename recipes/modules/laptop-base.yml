@@ -24,18 +24,27 @@ modules:
         - openssh-clients
         - openssh-server
         - sudo
+        - procps-ng # pgrep/pkill for idle-suspend
+        - glibc-langpack-en # mosh needs a real UTF-8 locale; locale.conf says en_US.UTF-8
     remove:
       packages:
         - avahi
         - udisks2
+        - kmscon # owns tty1 on fedora-bootc 45; agetty's autologin needs it
 
   - type: files
     files:
       - source: laptop
         destination: /
 
+  # kmscon's preset leaves autovt@ and a tty1 wants link pointing at it
+  - type: script
+    snippets:
+      - rm -f /etc/systemd/system/autovt@.service /etc/systemd/system/getty.target.wants/kmsconvt@*.service
+
   - type: systemd
     system:
       enabled:
         - NetworkManager.service
         - tailscaled.service
+        - getty@tty1.service

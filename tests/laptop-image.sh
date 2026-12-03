@@ -15,7 +15,7 @@ check_base() {
 
 check_desktop() {
   assert_pkg sway swayidle foot mesa-dri-drivers jetbrains-mono-fonts NetworkManager NetworkManager-wifi \
-             NetworkManager-tui iwlwifi-mvm-firmware intel-gpu-firmware tailscale mosh openssh-clients openssh-server sudo
+             NetworkManager-tui iwlwifi-mvm-firmware intel-gpu-firmware tailscale mosh openssh-clients openssh-server sudo procps-ng
   assert_no_pkg pipewire pulseaudio bluez cups avahi ModemManager flatpak udisks2 sddm greetd power-profiles-daemon tuned
   # No password on this laptop, so no screen locker (swayidle only blanks the screen)
   assert_no_pkg swaylock
@@ -23,8 +23,18 @@ check_desktop() {
   assert_enabled NetworkManager.service
   assert_enabled tailscaled.service
   assert_grep '--autologin indegrowl' '/usr/lib/systemd/system/getty@tty1.service.d/autologin.conf'
-  check "tty1 login execs sway" "grep -q 'exec sway' /etc/profile.d/indeos-remote.sh && grep -q '/dev/tty1' /etc/profile.d/indeos-remote.sh"
-  check "bastion alias" "grep -qF \"alias bastion='mosh bastion -- zellij attach --create main'\" /etc/profile.d/indeos-remote.sh"
+  check "tty1 login execs sway" "grep -q 'exec sway' /etc/profile.d/zz-indeos-remote.sh && grep -q '/dev/tty1' /etc/profile.d/zz-indeos-remote.sh"
+  check "bastion alias" "grep -qF \"alias bastion='mosh bastion -- zellij attach --create main'\" /etc/profile.d/zz-indeos-remote.sh"
+  check "profile snippet sorts after lang.sh, so sway gets LANG" "[ \"\$(ls /etc/profile.d/*.sh | tail -1)\" = /etc/profile.d/zz-indeos-remote.sh ] && ! test -e /etc/profile.d/indeos-remote.sh"
+  # tty1 belongs to agetty's autologin, not kmscon (review #1)
+  assert_no_pkg kmscon
+  assert_enabled getty@tty1.service
+  check "autovt is not kmscon" "! readlink -f /etc/systemd/system/autovt@.service 2>/dev/null | grep -q kmscon"
+  check "no kmsconvt wants links" "! ls /etc/systemd/system/*.wants 2>/dev/null | grep -q kmsconvt"
+  # mosh needs a real UTF-8 locale; the laptop's locale.conf says en_US.UTF-8 (review #2)
+  assert_pkg glibc-langpack-en
+  assert_grep '^LANG=en_US.UTF-8$' /etc/locale.conf
+  check "mosh-client accepts en_US.UTF-8" "! LANG=en_US.UTF-8 MOSH_KEY=AAAAAAAAAAAAAAAAAAAAAA timeout 2 mosh-client 127.0.0.1 60001 </dev/null 2>&1 | grep -qi 'UTF-8'"
   assert_grep '^set \$term foot$' /etc/sway/config
   check "sudoers valid and passwordless for wheel" "visudo -cf /etc/sudoers.d/indeos-remote && grep -qx '%wheel ALL=(ALL) NOPASSWD: ALL' /etc/sudoers.d/indeos-remote"
 }
@@ -44,12 +54,17 @@ check_power() {
   local join="sed -e ':a' -e '/\\\\\$/N; s/\\\\\\n//; ta' $sw | grep -E '^exec swayidle'"
   check "swayidle: screen off at 300s" "$join | grep -q 'timeout 300 '"
   check "swayidle: idle-suspend at 900s" "$join | grep -q 'timeout 900 /usr/libexec/indeos-remote/idle-suspend'"
-  # Stub systemctl: logs its args; "is-active" answers as told by $ACTIVE
-  local stub='d=$(mktemp -d); printf "#!/bin/sh\necho \"\$*\" >>%s/log\n[ \"\$1\" != is-active ] || [ \"\$ACTIVE\" = 1 ]\n" "$d" >"$d/systemctl"; chmod +x "$d/systemctl"; touch "$d/log"'
-  check "idle-suspend skips while sshd is active (Review Focus 5)" \
-    "$stub; ACTIVE=1 PATH=\$d:\$PATH /usr/libexec/indeos-remote/idle-suspend && grep -q is-active \$d/log && ! grep -qx suspend \$d/log"
+  check "swayidle: activity cancels a waiting idle-suspend" "$join | grep -q \"resume 'pkill -f /usr/libexec/indeos-remote/idle-suspend'\""
+  # Stub systemctl/pgrep: systemctl logs its args; sshd counts as active while $d/active exists
+  local stub='d=$(mktemp -d); printf "#!/bin/sh\necho \"\$*\" >>%s/log\n[ \"\$1\" != is-active ] || [ -e %s/active ]\n" "$d" "$d" >"$d/systemctl"; printf "#!/bin/sh\nexit 1\n" >"$d/pgrep"; chmod +x "$d/systemctl" "$d/pgrep"; touch "$d/log"'
+  check "idle-suspend waits while sshd is active (Review Focus 5)" \
+    "$stub; touch \$d/active; IDLE_POLL=1 PATH=\$d:\$PATH timeout 3 /usr/libexec/indeos-remote/idle-suspend; ! grep -qx suspend \$d/log"
+  check "idle-suspend suspends once remote access ends (review #6)" \
+    "$stub; touch \$d/active; (sleep 1; rm \$d/active) & IDLE_POLL=1 PATH=\$d:\$PATH timeout 5 /usr/libexec/indeos-remote/idle-suspend; grep -qx suspend \$d/log"
+  check "idle-suspend waits while an SSH session outlives sshd (review #6)" \
+    "$stub; printf '#!/bin/sh\n[ \"\$*\" = \"-x sshd-session\" ]\n' >\$d/pgrep; IDLE_POLL=1 PATH=\$d:\$PATH timeout 3 /usr/libexec/indeos-remote/idle-suspend; ! grep -qx suspend \$d/log"
   check "idle-suspend suspends when sshd is inactive" \
-    "$stub; ACTIVE=0 PATH=\$d:\$PATH /usr/libexec/indeos-remote/idle-suspend; grep -qx suspend \$d/log"
+    "$stub; IDLE_POLL=1 PATH=\$d:\$PATH timeout 3 /usr/libexec/indeos-remote/idle-suspend; grep -qx suspend \$d/log"
   check "no logind override of lid switch" \
     "! grep -rqsE '^HandleLidSwitch=(ignore|lock)' /etc/systemd/logind.conf /etc/systemd/logind.conf.d /usr/lib/systemd/logind.conf.d"
   assert_masked bootc-fetch-apply-updates.timer
@@ -73,14 +88,23 @@ check_access() {
   check "laptop-tailscale allows exactly ssh" "[ \"\$(firewall-offline-cmd --zone=laptop-tailscale --list-services)\" = ssh ]"
   check "laptop-tailscale opens no ports" "[ -z \"\$(firewall-offline-cmd --zone=laptop-tailscale --list-ports)\" ]"
   check "drop zone opens nothing" "[ -z \"\$(firewall-offline-cmd --zone=drop --list-services)\" ] && [ -z \"\$(firewall-offline-cmd --zone=drop --list-ports)\" ]"
+  # A leftover enable link (e.g. from the rebase) can't start sshd at boot: /run is empty then (review #3)
+  assert_grep '^ConditionPathExists=/run/indeos-remote-access$' /usr/lib/systemd/system/sshd.service.d/10-manual-only.conf
+  check "sshd unit carries the /run condition" "systemctl cat sshd.service | grep -qx 'ConditionPathExists=/run/indeos-remote-access'"
+  # Default zone back to drop at boot, even if a rebase kept an old firewalld.conf (review #4)
+  assert_enabled laptop-firewall-zone.service
+  check "boot unit resets a drifted default zone to drop before firewalld" \
+    "firewall-offline-cmd --set-default-zone=FedoraWorkstation >/dev/null 2>&1 || firewall-offline-cmd --set-default-zone=public >/dev/null;
+     /usr/libexec/laptop-firewall-zone && [ \"\$(firewall-offline-cmd --get-default-zone)\" = drop ] &&
+     grep -qx 'Before=firewalld.service' /usr/lib/systemd/system/laptop-firewall-zone.service"
   check "remote-access rejects bad args" "/usr/bin/remote-access bogus; [ \$? -eq 2 ]"
   check "remote-access never enables sshd" "! grep -qw enable /usr/bin/remote-access"
   # Stub sudo+systemctl: on/off/status drive sshd start/stop/is-active
   local stub='d=$(mktemp -d); printf "#!/bin/sh\nexec \"\$@\"\n" >"$d/sudo"; printf "#!/bin/sh\necho \"\$*\" >>%s/log\n[ \"\$1\" != is-active ] || [ -e %s/active ]\n" "$d" "$d" >"$d/systemctl"; chmod +x "$d/sudo" "$d/systemctl"; touch "$d/log"'
   check "remote-access on starts sshd" \
-    "$stub; PATH=\$d:\$PATH /usr/bin/remote-access on | grep -qx 'remote access: on' && grep -qx 'start sshd.service' \$d/log"
+    "$stub; rm -f /run/indeos-remote-access; PATH=\$d:\$PATH /usr/bin/remote-access on | grep -qx 'remote access: on' && grep -qx 'start sshd.service' \$d/log && test -e /run/indeos-remote-access"
   check "remote-access off stops sshd" \
-    "$stub; PATH=\$d:\$PATH /usr/bin/remote-access off | grep -qx 'remote access: off' && grep -qx 'stop sshd.service' \$d/log"
+    "$stub; touch /run/indeos-remote-access; PATH=\$d:\$PATH /usr/bin/remote-access off | grep -qx 'remote access: off' && grep -qx 'stop sshd.service' \$d/log && ! test -e /run/indeos-remote-access"
   check "remote-access status reports on" \
     "$stub; touch \$d/active; PATH=\$d:\$PATH /usr/bin/remote-access status | grep -qx 'remote access: on'"
   check "remote-access status reports off" \

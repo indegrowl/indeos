@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep drop as the default firewall zone
+Before=firewalld.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/laptop-firewall-zone
+
+[Install]
+WantedBy=multi-user.target

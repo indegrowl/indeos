@@ -15,5 +15,6 @@ modules:
     system:
       enabled:
         - firewalld.service
+        - laptop-firewall-zone.service # keeps drop as default zone after a rebase
       disabled:
         - sshd.service # started by remote-access, never at boot
