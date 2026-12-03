@@ -1,0 +1,2 @@
+# The laptop account has no password (owner's choice), so sudo can't ask for one.
+%wheel ALL=(ALL) NOPASSWD: ALL

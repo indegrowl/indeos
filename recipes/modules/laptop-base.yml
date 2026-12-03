@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Laptop: Sway + foot, Wi-Fi, Tailscale, mosh, console autologin. Config files
+# live in files/laptop (never files/system, which is bastion's).
+modules:
+  - type: dnf
+    repos:
+      files:
+        - https://pkgs.tailscale.com/stable/fedora/tailscale.repo
+    install:
+      install-weak-deps: false
+      packages:
+        - sway
+        - swayidle
+        - foot
+        - mesa-dri-drivers
+        - jetbrains-mono-fonts
+        - NetworkManager
+        - NetworkManager-wifi
+        - NetworkManager-tui
+        - iwlwifi-mvm-firmware
+        - intel-gpu-firmware
+        - tailscale
+        - mosh
+        - openssh-clients
+        - openssh-server
+        - sudo
+    remove:
+      packages:
+        - avahi
+        - udisks2
+
+  - type: files
+    files:
+      - source: laptop
+        destination: /
+
+  - type: systemd
+    system:
+      enabled:
+        - NetworkManager.service
+        - tailscaled.service
