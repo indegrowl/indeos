@@ -54,7 +54,38 @@ check_power() {
   assert_grep '^ExecStart=/usr/bin/bootc upgrade$' /usr/lib/systemd/system/indeos-remote-update.service
 }
 
+check_access() {
+  local sshT='ssh-keygen -A >/dev/null 2>&1; sshd -T -C user=indegrowl,host=x,addr=100.101.1.2'
+  assert_pkg firewalld
+  assert_enabled firewalld.service
+  # Off at boot, and nothing pulls it in (Review Focus 2)
+  check "sshd not enabled" "! systemctl is-enabled sshd.service 2>/dev/null | grep -qx enabled"
+  check "nothing enabled wants sshd" "! ls /etc/systemd/system/*.wants /usr/lib/systemd/system/*.wants 2>/dev/null | grep -q '^sshd\\.'"
+  check "sshd: no password auth"        "$sshT | grep -qix 'passwordauthentication no'"
+  check "sshd: no keyboard-interactive" "$sshT | grep -qix 'kbdinteractiveauthentication no'"
+  check "sshd: no root login"           "$sshT | grep -qix 'permitrootlogin no'"
+  # Only Tailscale reaches SSH (Review Focus 1)
+  check "default zone is drop" "[ \"\$(firewall-offline-cmd --get-default-zone)\" = drop ]"
+  check "tailscale0 in laptop-tailscale" "firewall-offline-cmd --zone=laptop-tailscale --list-interfaces | grep -qw tailscale0"
+  check "laptop-tailscale allows exactly ssh" "[ \"\$(firewall-offline-cmd --zone=laptop-tailscale --list-services)\" = ssh ]"
+  check "laptop-tailscale opens no ports" "[ -z \"\$(firewall-offline-cmd --zone=laptop-tailscale --list-ports)\" ]"
+  check "drop zone opens nothing" "[ -z \"\$(firewall-offline-cmd --zone=drop --list-services)\" ] && [ -z \"\$(firewall-offline-cmd --zone=drop --list-ports)\" ]"
+  check "remote-access rejects bad args" "/usr/bin/remote-access bogus; [ \$? -eq 2 ]"
+  check "remote-access never enables sshd" "! grep -qw enable /usr/bin/remote-access"
+  # Stub sudo+systemctl: on/off/status drive sshd start/stop/is-active
+  local stub='d=$(mktemp -d); printf "#!/bin/sh\nexec \"\$@\"\n" >"$d/sudo"; printf "#!/bin/sh\necho \"\$*\" >>%s/log\n[ \"\$1\" != is-active ] || [ -e %s/active ]\n" "$d" "$d" >"$d/systemctl"; chmod +x "$d/sudo" "$d/systemctl"; touch "$d/log"'
+  check "remote-access on starts sshd" \
+    "$stub; PATH=\$d:\$PATH /usr/bin/remote-access on | grep -qx 'remote access: on' && grep -qx 'start sshd.service' \$d/log"
+  check "remote-access off stops sshd" \
+    "$stub; PATH=\$d:\$PATH /usr/bin/remote-access off | grep -qx 'remote access: off' && grep -qx 'stop sshd.service' \$d/log"
+  check "remote-access status reports on" \
+    "$stub; touch \$d/active; PATH=\$d:\$PATH /usr/bin/remote-access status | grep -qx 'remote access: on'"
+  check "remote-access status reports off" \
+    "$stub; PATH=\$d:\$PATH /usr/bin/remote-access status | grep -qx 'remote access: off'"
+}
+
 check_base
 check_desktop
 check_power
+check_access
 finish

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Let bastion SSH in, for this boot only: starts/stops sshd, never enables it,
+# so a reboot always turns remote access off. The firewall limits it to Tailscale.
+case "${1:-}" in
+  on)  sudo systemctl start sshd.service && echo "remote access: on" ;;
+  off) sudo systemctl stop sshd.service && echo "remote access: off" ;;
+  status)
+    if systemctl is-active --quiet sshd.service; then echo "remote access: on"; else echo "remote access: off"; fi ;;
+  *) echo "usage: remote-access on|off|status" >&2; exit 2 ;;
+esac

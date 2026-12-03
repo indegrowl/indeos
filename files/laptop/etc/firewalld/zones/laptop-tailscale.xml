@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<zone>
+  <short>Laptop Tailscale</short>
+  <description>Tailscale: SSH only, for remote-access. Every other network falls in the drop zone.</description>
+  <interface name="tailscale0"/>
+  <service name="ssh"/>
+</zone>

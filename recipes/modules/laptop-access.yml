@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Laptop: SSH in only after `remote-access on`, and only over Tailscale.
+modules:
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - firewalld
+
+  - type: script
+    snippets:
+      - firewall-offline-cmd --set-default-zone=drop
+
+  - type: systemd
+    system:
+      enabled:
+        - firewalld.service
+      disabled:
+        - sshd.service # started by remote-access, never at boot
