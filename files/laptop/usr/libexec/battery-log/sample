@@ -56,10 +56,15 @@ battery_fields() {
 }
 
 # RAPL: average watts per zone since the previous sample (state in $LOG_DIR/.rapl_prev).
+# Counters restart at boot (and on some firmware across suspend), so a sample from
+# another boot is ignored, and anything above MAX_WATTS is treated as a reset.
+MAX_WATTS=500
 rapl_fields() {
   local zones=(intel-rapl:0 intel-rapl:0:0 intel-rapl:0:1) z e m out=() cur=()
-  local prev_t='' prev=()
-  { read -r prev_t prev[0] prev[1] prev[2] <"$LOG_DIR/.rapl_prev"; } 2>/dev/null
+  local prev_t='' prev=() prev_boot='' boot=''
+  rd "$PROC_ROOT/sys/kernel/random/boot_id" boot
+  { read -r prev_t prev[0] prev[1] prev[2] prev_boot <"$LOG_DIR/.rapl_prev"; } 2>/dev/null
+  [[ $prev_boot == "$boot" ]] || prev_t=''
   local dt=$((now - ${prev_t:-0}))
   for k in 0 1 2; do
     z="$SYS_ROOT/class/powercap/${zones[k]}"
@@ -68,12 +73,12 @@ rapl_fields() {
     if [[ $e =~ ^[0-9]+$ && ${prev[k]:-} =~ ^[0-9]+$ && -n $prev_t ]] && ((dt > 0)); then
       local d=$((e - prev[k]))
       ((d < 0)) && [[ $m =~ ^[0-9]+$ ]] && d=$((d + m))
-      ((d >= 0)) && out[k]=$(fmt2 "$d" $((dt * 1000000))) || out[k]=''
+      if ((d >= 0 && d <= MAX_WATTS * dt * 1000000)); then out[k]=$(fmt2 "$d" $((dt * 1000000))); else out[k]=''; fi
     else
       out[k]=''
     fi
   done
-  printf '%s %s %s %s\n' "$now" "${cur[0]:-}" "${cur[1]:-}" "${cur[2]:-}" >"$LOG_DIR/.rapl_prev" 2>/dev/null
+  printf '%s %s %s %s %s\n' "$now" "${cur[0]:--}" "${cur[1]:--}" "${cur[2]:--}" "${boot:--}" >"$LOG_DIR/.rapl_prev" 2>/dev/null
   RAPL="${out[0]:-},${out[1]:-},${out[2]:-}"
 }
 

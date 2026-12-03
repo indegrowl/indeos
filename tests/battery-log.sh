@@ -10,6 +10,7 @@ HEADER='time,event,status,capacity_pct,battery_w,pkg_w,core_w,uncore_w,brightnes
 # fake_tree <dir>: a laptop on battery, 7.5 W draw, 83 %, screen on, Wi-Fi up, Tailscale up.
 fake_tree() {
   local r="$1" s="$1/sys/class"
+  mkdir -p "$r/proc/sys/kernel/random"; echo boot-a >"$r/proc/sys/kernel/random/boot_id"
   mkdir -p "$s/power_supply/BAT0" "$s/power_supply/AC" "$s/backlight/intel_backlight" \
            "$s/drm/card1-eDP-1" "$s/net/wlp0s20f3/wireless" "$s/net/tailscale0" "$r/proc/101" "$r/proc/202" "$r/log"
   echo Battery >"$s/power_supply/BAT0/type"; echo Discharging >"$s/power_supply/BAT0/status"
@@ -61,6 +62,19 @@ r="$t/wrap"; fake_tree "$r"
 echo 262143328000 >"$r/sys/class/powercap/intel-rapl:0/energy_uj"; NOW_EPOCH=1000 run_sample "$r"
 echo 9999150 >"$r/sys/class/powercap/intel-rapl:0/energy_uj"; NOW_EPOCH=1010 run_sample "$r"
 [[ "$(field "$r/log/battery.csv" 6 3)" == "1.00" ]] && ok "rapl wraparound" || fail "rapl wraparound: $(sed -n 3p "$r/log/battery.csv")"
+
+# reboot: RAPL counters restart at boot; a sample across a reboot must not look like a wraparound
+r="$t/reboot"; fake_tree "$r"
+echo 50000000000 >"$r/sys/class/powercap/intel-rapl:0/energy_uj"; NOW_EPOCH=1000 run_sample "$r"
+echo boot-b >"$r/proc/sys/kernel/random/boot_id"
+echo 1000000 >"$r/sys/class/powercap/intel-rapl:0/energy_uj"; NOW_EPOCH=1010 run_sample "$r"
+[[ "$(field "$r/log/battery.csv" 6 3)" == "" ]] && ok "rapl across a reboot is blank" || fail "rapl across reboot: $(sed -n 3p "$r/log/battery.csv")"
+
+# reset without reboot (some firmware resets RAPL across suspend): an impossible wattage is blanked
+r="$t/reset"; fake_tree "$r"
+echo 50000000000 >"$r/sys/class/powercap/intel-rapl:0/energy_uj"; NOW_EPOCH=1000 run_sample "$r"
+echo 1000000 >"$r/sys/class/powercap/intel-rapl:0/energy_uj"; NOW_EPOCH=1060 run_sample "$r"
+[[ "$(field "$r/log/battery.csv" 6 3)" == "" ]] && ok "impossible rapl wattage is blank" || fail "rapl reset: $(sed -n 3p "$r/log/battery.csv")"
 
 # missing: no power_now/current_now and no powercap (Review Focus 4): still a full line, exit 0
 r="$t/missing"; fake_tree "$r"

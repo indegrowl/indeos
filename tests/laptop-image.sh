@@ -47,7 +47,7 @@ check_power() {
   assert_masked systemd-rfkill.socket
   local t=/etc/tlp.d/10-indeos-remote.conf kv
   for kv in CPU_ENERGY_PERF_POLICY_ON_BAT=power CPU_BOOST_ON_BAT=0 PLATFORM_PROFILE_ON_BAT=low-power \
-            WIFI_PWR_ON_BAT=on USB_AUTOSUSPEND=1 RUNTIME_PM_ON_BAT=auto PCIE_ASPM_ON_BAT=powersupersave; do
+            WIFI_PWR_ON_BAT=on USB_AUTOSUSPEND=1 'DEVICES_TO_DISABLE_ON_STARTUP="bluetooth wwan"' RUNTIME_PM_ON_BAT=auto PCIE_ASPM_ON_BAT=powersupersave; do
     assert_grep "^$kv\$" $t
   done
   # Join backslash-continued lines so the swayidle command reads as one line
