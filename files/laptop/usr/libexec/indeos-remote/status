@@ -1,0 +1,57 @@
+#!/usr/bin/bash
+# swaybar status line: Wi-Fi, battery, time. Updates on each new minute only,
+# so the bar wakes the CPU once a minute instead of every second.
+#   status          loop forever
+#   status --once   print one line and exit
+set -u
+SYS_ROOT="${SYS_ROOT:-/sys}"
+
+rd() { local _v=''; { read -r _v <"$1"; } 2>/dev/null; printf -v "$2" '%s' "$_v"; }
+
+wifi() {
+  local f dev='' ssid='' dbm='' line
+  for f in "$SYS_ROOT"/class/net/*; do [[ -d $f/wireless ]] && { dev=${f##*/}; break; }; done
+  if [[ -n $dev ]]; then
+    while IFS= read -r line; do
+      line=${line#"${line%%[![:space:]]*}"}
+      case "$line" in
+        SSID:*) ssid=${line#SSID: } ;;
+        signal:*) dbm=${line#signal: }; dbm=${dbm%% *} ;;
+      esac
+    done < <(iw dev "$dev" link 2>/dev/null)
+  fi
+  if [[ -z $ssid ]]; then printf 'Wi-Fi off'; return; fi
+  local pct=''
+  if [[ $dbm =~ ^-?[0-9]+$ ]]; then
+    pct=$((2 * (dbm + 100))); ((pct > 100)) && pct=100; ((pct < 0)) && pct=0; pct=" $pct%"
+  fi
+  printf 'Wi-Fi %s%s' "$ssid" "$pct"
+}
+
+battery() {
+  local f t cap='' st=''
+  for f in "$SYS_ROOT"/class/power_supply/*; do
+    rd "$f/type" t; [[ $t == Battery ]] || continue
+    rd "$f/capacity" cap; rd "$f/status" st; break
+  done
+  [[ -n $cap ]] || { printf 'Battery ?'; return; }
+  case "$st" in
+    Charging) printf 'Battery %s%% charging' "$cap" ;;
+    Full) printf 'Battery %s%% full' "$cap" ;;
+    *) printf 'Battery %s%%' "$cap" ;;
+  esac
+}
+
+line() {
+  local now clock
+  if [[ -n ${NOW_EPOCH:-} ]]; then now=$NOW_EPOCH; else printf -v now '%(%s)T' -1; fi
+  printf -v clock '%(%a %d %b %H:%M)T' "$now"
+  printf '%s  ·  %s  ·  %s\n' "$(wifi)" "$(battery)" "$clock"
+}
+
+if [[ ${1:-} == --once ]]; then line; exit 0; fi
+while :; do
+  line
+  printf -v s '%(%S)T' -1
+  sleep $((60 - 10#$s))
+done

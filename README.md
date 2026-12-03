@@ -80,6 +80,7 @@ bash tests/dotfiles-repo.sh         # dotfiles repo applies cleanly
 bash tests/build.sh                 # build localhost/bastion:latest with podman
 bash tests/build.sh recipes/indeos-remote.yml && bash tests/laptop-image.sh  # the laptop image
 bash tests/battery-log.sh           # battery sampler against a fake /sys
+bash tests/laptop-status.sh         # laptop status bar line against a fake /sys
 SLOW=1 bash tests/image.sh          # checks inside the built image (SLOW=1 adds the build123d check)
 ```
 

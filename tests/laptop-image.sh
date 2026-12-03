@@ -36,6 +36,13 @@ check_desktop() {
   assert_grep '^LANG=en_US.UTF-8$' /etc/locale.conf
   check "mosh-client accepts en_US.UTF-8" "! LANG=en_US.UTF-8 MOSH_KEY=AAAAAAAAAAAAAAAAAAAAAA timeout 2 mosh-client 127.0.0.1 60001 </dev/null 2>&1 | grep -qi 'UTF-8'"
   assert_grep '^set \$term foot$' /etc/sway/config
+  # Sway opens a terminal, draws no window decorations, and the bar shows only Wi-Fi, battery and time
+  local sw=/etc/sway/config.d/10-indeos-remote.conf
+  assert_grep '^exec \$term$' $sw
+  assert_grep '^default_border none$' $sw
+  assert_grep '^default_floating_border none$' $sw
+  assert_grep '^bar bar-0 status_command /usr/libexec/indeos-remote/status$' $sw
+  check "status script runs" "test -x /usr/libexec/indeos-remote/status && /usr/libexec/indeos-remote/status --once | grep -q 'Battery'"
   check "sudoers valid and passwordless for wheel" "visudo -cf /etc/sudoers.d/indeos-remote && grep -qx '%wheel ALL=(ALL) NOPASSWD: ALL' /etc/sudoers.d/indeos-remote"
 }
 
