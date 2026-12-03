@@ -4,7 +4,7 @@
 
 Design: [`docs/superpowers/specs/2026-10-24-bastion-image-design.md`](docs/superpowers/specs/2026-10-24-bastion-image-design.md). The recipe is [`recipes/bastion.yml`](recipes/bastion.yml), with one module file per area in [`recipes/modules/`](recipes/modules/).
 
-(`recipes/indeos-remote.yml` is a separate, older image and isn't covered here.)
+The laptop runs a second image, `indeos` (see [Laptop](#laptop-indeos) below).
 
 ## Installation
 
@@ -37,6 +37,40 @@ Do these in order, at the local keyboard:
 
 The data drive mounts at `/mnt/data`. If it's missing, boot carries on without it.
 
+## Laptop (`indeos`)
+
+`indeos` is the image for my laptop: a minimal, power-efficient thin client for reaching bastion when I'm away from home. It's built from [`recipes/indeos-remote.yml`](recipes/indeos-remote.yml) on Fedora's bare `fedora-bootc` base, with only Sway, foot, Wi-Fi, Tailscale and mosh. There's no audio, Bluetooth, login screen or disk encryption. It boots straight into Sway, logged in as `indegrowl`. Design: [`docs/superpowers/specs/2026-12-03-laptop-thin-client-design.md`](docs/superpowers/specs/2026-12-03-laptop-thin-client-design.md).
+
+### Installation
+
+From any Fedora Atomic install, rebase (unsigned first, then signed):
+
+```
+sudo rpm-ostree rebase ostree-unverified-registry:ghcr.io/indegrowl/indeos:latest
+systemctl reboot
+sudo rpm-ostree rebase ostree-image-signed:docker://ghcr.io/indegrowl/indeos:latest
+systemctl reboot
+```
+
+Updates are downloaded and staged daily while it's plugged in, and apply at the next reboot. It never reboots on its own.
+
+### First boot
+
+1. `nmtui` to join Wi-Fi.
+2. `sudo tailscale up`, and log in.
+3. Put bastion's public key in `~/.ssh/authorized_keys`, so bastion can get in when you turn on remote access.
+
+### Daily use
+
+- `bastion`: `mosh bastion -- zellij attach --create main`. It asks for bastion's password. The session survives Wi-Fi drops and suspend, but bastion ends it after 10 minutes without contact. Reconnecting then asks for the password again, and zellij still has your sessions.
+- `remote-access on|off|status`: lets bastion SSH into the laptop, over Tailscale only, with keys only. It's off at every boot.
+- `battery-log on|off|status|report`: a CSV line every minute in `/var/log/battery/battery.csv` (battery draw, CPU/GPU watts, screen, Wi-Fi, Tailscale, top processes, suspend and resume). `report` saves a one-shot `powertop` HTML report in the same folder.
+- Power: TLP's low-power settings on battery, the screen turns off after 5 minutes idle, the laptop suspends after 15 (not while remote access is on), and closing the lid always suspends.
+
+### If it's lost or stolen
+
+Anyone holding it can use it: there's no password and no encryption. It holds no key bastion accepts, so they can't get a shell on bastion without the password. But it is still logged into Tailscale, and bastion trusts all Tailscale traffic. **Remove it from Tailscale straight away.** A mosh session that's already open stays usable for up to 10 minutes after the laptop last had contact.
+
 ## Development
 
 ```bash
@@ -44,6 +78,8 @@ cargo install --locked blue-build   # bluebuild CLI
 bash tests/recipe.sh                # recipe expands, repo layout is right
 bash tests/dotfiles-repo.sh         # dotfiles repo applies cleanly
 bash tests/build.sh                 # build localhost/bastion:latest with podman
+bash tests/build.sh recipes/indeos-remote.yml && bash tests/laptop-image.sh  # the laptop image
+bash tests/battery-log.sh           # battery sampler against a fake /sys
 SLOW=1 bash tests/image.sh          # checks inside the built image (SLOW=1 adds the build123d check)
 ```
 
