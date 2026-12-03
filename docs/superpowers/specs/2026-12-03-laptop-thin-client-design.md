@@ -58,7 +58,7 @@ It currently runs stock Fedora Sway Atomic 45 (`fedora/45/x86_64/sericea`), whic
 
 ## 1. Image and base
 
-- **Recipe:** rework the existing `recipes/indeos-remote.yml` (currently an empty shell on `ublue-os/sway-atomic-main` with `name: indeos`); keep its filename so the CI matrix is unchanged, and **rename the image to `indeos-remote`**, so it publishes `ghcr.io/indegrowl/indeos-remote`. Nothing tracks the old `ghcr.io/indegrowl/indeos` (checked 2026-12-03: bastion tracks `bastion`, the laptop runs stock Fedora), so it's safe to let it stop updating. *(Claude's call.)*
+- **Recipe:** rework the existing `recipes/indeos-remote.yml` (currently an empty shell on `ublue-os/sway-atomic-main`); keep its filename (CI matrix unchanged) and its image name `indeos` (`ghcr.io/indegrowl/indeos`). *(Claude's call, revised 2026-12-03: the `indeos` package is already public; a new `indeos-remote` package would start private and need the owner to change its visibility in GitHub's UI while they're away.)*
 - **Base:** `quay.io/fedora/fedora-bootc`, Fedora 45 (matching what the laptop runs). *(Builder: confirm BlueBuild builds cleanly on this base. If it can't, fall back to approach 2 using `quay.io/fedora-ostree-desktops/sway-atomic` and remove packages; tell the owner.)*
 - **Files:** the laptop's config files go in their own directory (e.g. `files/remote/`), not `files/system/`, so bastion-only files never reach it. *(Builder's call on name.)*
 - **Modules:** do not reuse bastion's module files wholesale (they pull in Hyprland, dev tools, gaming…). Write laptop-specific modules (e.g. `recipes/modules/remote-laptop.yml`, or inline in the recipe). *(Builder's call.)*
@@ -139,7 +139,7 @@ Purpose: show exactly where the battery goes, so the power settings can be tuned
 
 ## 8. Installation (laptop)
 
-The laptop already runs Fedora Sway Atomic, so the owner can rebase rather than reinstall: unverified rebase to `ghcr.io/indegrowl/indeos-remote:latest`, reboot, then rebase to the signed image (same two-step as bastion's README). *(Builder: confirm a rebase from the sericea ostree deployment onto a `fedora-bootc`-based image works, and that `/etc` merge doesn't leave sddm or other stale enabled units pointing at missing files. If it's messy, document a fresh install via the Fedora bootc / Anaconda path instead.)*
+The laptop already runs Fedora Sway Atomic, so the owner can rebase rather than reinstall: unverified rebase to `ghcr.io/indegrowl/indeos:latest`, reboot, then rebase to the signed image (same two-step as bastion's README). *(Builder: confirm a rebase from the sericea ostree deployment onto a `fedora-bootc`-based image works, and that `/etc` merge doesn't leave sddm or other stale enabled units pointing at missing files. If it's messy, document a fresh install via the Fedora bootc / Anaconda path instead.)*
 
 First boot:
 1. `nmtui` to join Wi-Fi.
