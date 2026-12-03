@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Laptop: battery logger (one CSV line a minute) and powertop for one-shot reports.
+modules:
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - powertop
+
+  - type: systemd
+    system:
+      enabled:
+        - battery-log.service

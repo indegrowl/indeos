@@ -1,0 +1,9 @@
+#!/bin/sh
+# Log a line on suspend and on resume, so battery drain while asleep shows up.
+[ -x /usr/libexec/battery-log/sample ] || exit 0
+systemctl is-enabled --quiet battery-log.service || exit 0
+case "$1" in
+  pre)  /usr/libexec/battery-log/sample --once --event suspend ;;
+  post) /usr/libexec/battery-log/sample --once --event resume ;;
+esac
+exit 0

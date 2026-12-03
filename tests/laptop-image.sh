@@ -84,8 +84,27 @@ check_access() {
     "$stub; PATH=\$d:\$PATH /usr/bin/remote-access status | grep -qx 'remote access: off'"
 }
 
+check_battery_log() {
+  assert_pkg powertop
+  assert_enabled battery-log.service
+  assert_grep '^ExecStart=/usr/libexec/battery-log/sample$' /usr/lib/systemd/system/battery-log.service
+  assert_grep '^d /var/log/battery 0755 root root' /usr/lib/tmpfiles.d/battery-log.conf
+  check "sampler executable" "test -x /usr/libexec/battery-log/sample"
+  check "sleep hook executable" "test -x /usr/lib/systemd/system-sleep/battery-log"
+  check "sleep hook logs suspend and resume" \
+    "grep -q -- '--event suspend' /usr/lib/systemd/system-sleep/battery-log && grep -q -- '--event resume' /usr/lib/systemd/system-sleep/battery-log"
+  check "battery-log rejects bad args" "/usr/bin/battery-log bogus; [ \$? -eq 2 ]"
+  local stub='d=$(mktemp -d); printf "#!/bin/sh\nexec \"\$@\"\n" >"$d/sudo"; printf "#!/bin/sh\necho \"\$*\" >>%s/log\n[ \"\$1\" != is-active ] || [ -e %s/active ]\n" "$d" "$d" >"$d/systemctl"; chmod +x "$d/sudo" "$d/systemctl"; touch "$d/log"'
+  check "battery-log off disables the sampler" \
+    "$stub; PATH=\$d:\$PATH /usr/bin/battery-log off | grep -qx 'battery log: off' && grep -qx 'disable --now battery-log.service' \$d/log"
+  check "battery-log on enables the sampler" \
+    "$stub; PATH=\$d:\$PATH /usr/bin/battery-log on | grep -qx 'battery log: on' && grep -qx 'enable --now battery-log.service' \$d/log"
+  check "battery-log status" "$stub; PATH=\$d:\$PATH /usr/bin/battery-log status | grep -qx 'battery log: off'"
+}
+
 check_base
 check_desktop
 check_power
 check_access
+check_battery_log
 finish

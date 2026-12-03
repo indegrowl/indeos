@@ -1,0 +1,12 @@
+#!/bin/sh
+# Battery logger switch. The log is /var/log/battery/battery.csv (one line a minute).
+case "${1:-}" in
+  on)  sudo systemctl enable --now battery-log.service && echo "battery log: on" ;;
+  off) sudo systemctl disable --now battery-log.service && echo "battery log: off" ;;
+  status)
+    if systemctl is-active --quiet battery-log.service; then echo "battery log: on"; else echo "battery log: off"; fi ;;
+  report)
+    out="/var/log/battery/powertop-$(date +%F-%H%M).html"
+    sudo powertop --time=60 --html="$out" >/dev/null 2>&1 && echo "powertop report: $out" ;;
+  *) echo "usage: battery-log on|off|status|report" >&2; exit 2 ;;
+esac

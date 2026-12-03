@@ -10,4 +10,5 @@ modules:
   - from-file: modules/laptop-base.yml
   - from-file: modules/laptop-power.yml
   - from-file: modules/laptop-access.yml
+  - from-file: modules/laptop-battery-log.yml
   - type: signing # this sets up the proper policy & signing files for signed images to work fully

@@ -1,0 +1,163 @@
+#!/usr/bin/bash
+# Battery logger: one CSV line per sample showing where the power goes.
+#   sample            loop forever, one line every $INTERVAL seconds
+#   sample --once     one line, then exit
+#   --event NAME      the "event" column (default: sample); suspend/resume come from the sleep hook
+# Reads sysfs/procfs with shell builtins only, so sampling barely shows up in what it measures.
+# Any source that can't be read leaves its field empty; it never exits over a missing file.
+set -u
+
+SYS_ROOT="${SYS_ROOT:-/sys}"
+PROC_ROOT="${PROC_ROOT:-/proc}"
+LOG_DIR="${LOG_DIR:-/var/log/battery}"
+INTERVAL="${INTERVAL:-60}"
+MAX_BYTES="${MAX_BYTES:-5242880}"
+LOG="$LOG_DIR/battery.csv"
+HEADER='time,event,status,capacity_pct,battery_w,pkg_w,core_w,uncore_w,brightness_pct,display,wifi,tailscale,top_procs'
+CLK_TCK=100
+
+once=0 event=sample
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --once) once=1 ;;
+    --event) event="${2:-sample}"; shift ;;
+    *) echo "usage: sample [--once] [--event NAME]" >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# rd <file> <var>: read the first line of a file into var; empty if unreadable.
+rd() { local _v=''; { read -r _v <"$1"; } 2>/dev/null; printf -v "$2" '%s' "$_v"; }
+
+# fmt2 <numerator> <denominator>: numerator/denominator with 2 decimals, integers only.
+fmt2() {
+  local n=$1 d=$2 c
+  ((d > 0)) || { printf ''; return; }
+  c=$(((n * 100 + d / 2) / d))
+  printf '%d.%02d' $((c / 100)) $((c % 100))
+}
+
+battery_fields() {
+  local b='' f t
+  for f in "$SYS_ROOT"/class/power_supply/*; do
+    rd "$f/type" t; [[ $t == Battery ]] && { b=$f; break; }
+  done
+  local status='' cap='' w='' p='' i='' v=''
+  if [[ -n $b ]]; then
+    rd "$b/status" status; rd "$b/capacity" cap; rd "$b/power_now" p
+    if [[ $p =~ ^[0-9]+$ ]]; then
+      w=$(fmt2 "$p" 1000000)
+    else
+      rd "$b/current_now" i; rd "$b/voltage_now" v
+      [[ $i =~ ^[0-9]+$ && $v =~ ^[0-9]+$ ]] && w=$(fmt2 $((i * v / 1000000)) 1000000)
+    fi
+  fi
+  BAT="$status,$cap,$w"
+}
+
+# RAPL: average watts per zone since the previous sample (state in $LOG_DIR/.rapl_prev).
+rapl_fields() {
+  local zones=(intel-rapl:0 intel-rapl:0:0 intel-rapl:0:1) z e m out=() cur=()
+  local prev_t='' prev=()
+  { read -r prev_t prev[0] prev[1] prev[2] <"$LOG_DIR/.rapl_prev"; } 2>/dev/null
+  local dt=$((now - ${prev_t:-0}))
+  for k in 0 1 2; do
+    z="$SYS_ROOT/class/powercap/${zones[k]}"
+    rd "$z/energy_uj" e; rd "$z/max_energy_range_uj" m
+    cur[k]=$e
+    if [[ $e =~ ^[0-9]+$ && ${prev[k]:-} =~ ^[0-9]+$ && -n $prev_t ]] && ((dt > 0)); then
+      local d=$((e - prev[k]))
+      ((d < 0)) && [[ $m =~ ^[0-9]+$ ]] && d=$((d + m))
+      ((d >= 0)) && out[k]=$(fmt2 "$d" $((dt * 1000000))) || out[k]=''
+    else
+      out[k]=''
+    fi
+  done
+  printf '%s %s %s %s\n' "$now" "${cur[0]:-}" "${cur[1]:-}" "${cur[2]:-}" >"$LOG_DIR/.rapl_prev" 2>/dev/null
+  RAPL="${out[0]:-},${out[1]:-},${out[2]:-}"
+}
+
+screen_fields() {
+  local f b='' m='' pct='' disp='' s
+  for f in "$SYS_ROOT"/class/backlight/*; do
+    rd "$f/brightness" b; rd "$f/max_brightness" m; break
+  done
+  [[ $b =~ ^[0-9]+$ && $m =~ ^[0-9]+$ ]] && ((m > 0)) && pct=$(((b * 100 + m / 2) / m))
+  for f in "$SYS_ROOT"/class/drm/card*-eDP-*; do
+    rd "$f/dpms" s
+    case "$s" in On) disp=on ;; Off|Standby|Suspend) disp=off ;; esac
+    break
+  done
+  SCREEN="$pct,$disp"
+}
+
+net_fields() {
+  local f s wifi='' ts=''
+  for f in "$SYS_ROOT"/class/net/*; do
+    [[ -d $f/wireless ]] || continue
+    rd "$f/operstate" s; [[ $s == up ]] && wifi=up || wifi=down; break
+  done
+  if [[ -e $SYS_ROOT/class/net/tailscale0 ]]; then
+    rd "$SYS_ROOT/class/net/tailscale0/operstate" s; [[ $s == down ]] && ts=down || ts=up
+  else
+    ts=down
+  fi
+  NET="$wifi,$ts"
+}
+
+# Top 5 processes by CPU seconds since the previous sample (state in $LOG_DIR/.procs_prev).
+procs_field() {
+  local -A prev=() name=() used=()
+  local key ticks line pid comm rest f
+  if [[ -r $LOG_DIR/.procs_prev ]]; then
+    while read -r key ticks; do prev[$key]=$ticks; done <"$LOG_DIR/.procs_prev"
+  fi
+  local tmp="$LOG_DIR/.procs_prev.new"
+  : >"$tmp" 2>/dev/null
+  for f in "$PROC_ROOT"/[0-9]*/stat; do
+    line=''; { read -r line <"$f"; } 2>/dev/null; [[ -n $line ]] || continue
+    pid=${line%% *}
+    comm=${line#*(}; comm=${comm%)*}
+    rest=${line##*) }
+    local -a a=($rest)
+    ticks=$((a[11] + a[12]))   # utime + stime: fields 14 and 15 of stat
+    comm=${comm//[ ,;:]/_}
+    key="$pid/$comm"
+    printf '%s %s\n' "$key" "$ticks" >>"$tmp"
+    [[ -n ${prev[$key]:-} ]] || continue
+    local d=$((ticks - prev[$key]))
+    ((d > 0)) || continue
+    used[$comm]=$(( ${used[$comm]:-0} + d ))
+  done
+  mv -f "$tmp" "$LOG_DIR/.procs_prev" 2>/dev/null
+  local top=''
+  if ((${#used[@]})); then
+    top=$(for c in "${!used[@]}"; do printf '%s %s\n' "${used[$c]}" "$c"; done | sort -rn | head -5 |
+          while read -r t c; do printf '%s:%s;' "$c" "$(fmt2 "$t" "$CLK_TCK")"; done)
+    top=${top%;}
+  fi
+  PROCS=$top
+}
+
+sample_once() {
+  if [[ -n ${NOW_EPOCH:-} ]]; then now=$NOW_EPOCH; else printf -v now '%(%s)T' -1; fi
+  local ts; printf -v ts '%(%Y-%m-%dT%H:%M:%S%z)T' "$now"
+  mkdir -p "$LOG_DIR" 2>/dev/null
+  local size=0
+  [[ -e $LOG ]] && size=$(stat -c %s "$LOG" 2>/dev/null || echo 0)
+  if ((size >= MAX_BYTES)); then mv -f "$LOG" "$LOG.1"; size=0; fi
+  battery_fields; rapl_fields; screen_fields; net_fields; procs_field
+  {
+    ((size == 0)) && printf '%s\n' "$HEADER"
+    printf '%s,%s,%s,%s,%s,%s,%s\n' "$ts" "$event" "$BAT" "$RAPL" "$SCREEN" "$NET" "$PROCS"
+  } >>"$LOG"
+}
+
+if ((once)); then
+  sample_once
+  exit 0
+fi
+while :; do
+  sample_once
+  sleep "$INTERVAL"
+done

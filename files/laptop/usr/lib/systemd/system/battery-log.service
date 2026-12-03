@@ -1,0 +1,12 @@
+[Unit]
+Description=Battery logger: one CSV line a minute in /var/log/battery (battery-log off to stop)
+
+[Service]
+ExecStart=/usr/libexec/battery-log/sample
+Nice=19
+IOSchedulingClass=idle
+Restart=on-failure
+RestartSec=60
+
+[Install]
+WantedBy=multi-user.target
