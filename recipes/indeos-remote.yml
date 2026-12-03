@@ -8,4 +8,5 @@ image-version: "45"
 
 modules:
   - from-file: modules/laptop-base.yml
+  - from-file: modules/laptop-power.yml
   - type: signing # this sets up the proper policy & signing files for signed images to work fully

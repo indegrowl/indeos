@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Laptop power: TLP profile, idle blanking/suspend (sway config.d), staged updates.
+modules:
+  - type: dnf
+    install:
+      install-weak-deps: false
+      packages:
+        - tlp
+
+  - type: systemd
+    system:
+      enabled:
+        - tlp.service
+        - indeos-remote-update.timer
+      masked:
+        # TLP handles radio state itself and requires these off
+        - systemd-rfkill.service
+        - systemd-rfkill.socket
+        # bootc's own update timer reboots into the update; ours only stages
+        - bootc-fetch-apply-updates.timer

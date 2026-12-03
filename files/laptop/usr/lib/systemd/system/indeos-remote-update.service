@@ -1,0 +1,9 @@
+[Unit]
+Description=Download and stage the latest image (applies at the next reboot)
+Wants=network-online.target
+After=network-online.target
+ConditionACPower=true
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/bootc upgrade

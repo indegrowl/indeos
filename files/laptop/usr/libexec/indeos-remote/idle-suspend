@@ -1,0 +1,7 @@
+#!/bin/sh
+# swayidle's idle-suspend: suspend, unless remote access (sshd) is on, so an
+# SSH session from bastion isn't cut off. Closing the lid still suspends.
+if systemctl is-active --quiet sshd.service; then
+  exit 0
+fi
+exec systemctl suspend

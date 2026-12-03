@@ -26,6 +26,35 @@ check_desktop() {
   check "sudoers valid and passwordless for wheel" "visudo -cf /etc/sudoers.d/indeos-remote && grep -qx '%wheel ALL=(ALL) NOPASSWD: ALL' /etc/sudoers.d/indeos-remote"
 }
 
+check_power() {
+  local sw=/etc/sway/config.d/10-indeos-remote.conf
+  assert_pkg tlp
+  assert_enabled tlp.service
+  assert_masked systemd-rfkill.service
+  assert_masked systemd-rfkill.socket
+  local t=/etc/tlp.d/10-indeos-remote.conf kv
+  for kv in CPU_ENERGY_PERF_POLICY_ON_BAT=power CPU_BOOST_ON_BAT=0 PLATFORM_PROFILE_ON_BAT=low-power \
+            WIFI_PWR_ON_BAT=on USB_AUTOSUSPEND=1 RUNTIME_PM_ON_BAT=auto PCIE_ASPM_ON_BAT=powersupersave; do
+    assert_grep "^$kv\$" $t
+  done
+  # Join backslash-continued lines so the swayidle command reads as one line
+  local join="sed -e ':a' -e '/\\\\\$/N; s/\\\\\\n//; ta' $sw | grep -E '^exec swayidle'"
+  check "swayidle: screen off at 300s" "$join | grep -q 'timeout 300 '"
+  check "swayidle: idle-suspend at 900s" "$join | grep -q 'timeout 900 /usr/libexec/indeos-remote/idle-suspend'"
+  # Stub systemctl: logs its args; "is-active" answers as told by $ACTIVE
+  local stub='d=$(mktemp -d); printf "#!/bin/sh\necho \"\$*\" >>%s/log\n[ \"\$1\" != is-active ] || [ \"\$ACTIVE\" = 1 ]\n" "$d" >"$d/systemctl"; chmod +x "$d/systemctl"; touch "$d/log"'
+  check "idle-suspend skips while sshd is active (Review Focus 5)" \
+    "$stub; ACTIVE=1 PATH=\$d:\$PATH /usr/libexec/indeos-remote/idle-suspend && grep -q is-active \$d/log && ! grep -qx suspend \$d/log"
+  check "idle-suspend suspends when sshd is inactive" \
+    "$stub; ACTIVE=0 PATH=\$d:\$PATH /usr/libexec/indeos-remote/idle-suspend; grep -qx suspend \$d/log"
+  check "no logind override of lid switch" \
+    "! grep -rqsE '^HandleLidSwitch=(ignore|lock)' /etc/systemd/logind.conf /etc/systemd/logind.conf.d /usr/lib/systemd/logind.conf.d"
+  assert_masked bootc-fetch-apply-updates.timer
+  assert_enabled indeos-remote-update.timer
+  assert_grep '^ExecStart=/usr/bin/bootc upgrade$' /usr/lib/systemd/system/indeos-remote-update.service
+}
+
 check_base
 check_desktop
+check_power
 finish
