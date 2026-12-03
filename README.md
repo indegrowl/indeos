@@ -28,7 +28,7 @@ Design: [`docs/superpowers/specs/2026-10-24-bastion-image-design.md`](docs/super
 Do these in order, at the local keyboard:
 
 1. `sudo tailscale up` (and log in). SSH only works over Tailscale, so remote access starts here.
-2. Add the laptop's public key to `~/.ssh/authorized_keys`.
+2. Don't add a laptop key to `~/.ssh/authorized_keys`: the laptop logs in with your password over Tailscale, so a stolen laptop can't get in. (Bastion's own public key goes on the laptop instead; see below.)
 3. Install Claude Code for your user. It isn't in the image, which is public.
 4. Dotfiles: chezmoi already cloned `github.com/indegrowl/dotfiles` into `~/.local/share/chezmoi` (`chezmoi cd` takes you there). To be able to push, switch the remote to SSH: `chezmoi git -- remote set-url origin git@github.com:indegrowl/dotfiles.git`. Run `chezmoi update` yourself whenever you want; nothing updates automatically.
 5. Streaming: set up the headless gamescope session for Steam Remote Play and Sunshine, and pair Moonlight. Sunshine's web UI is reachable over Tailscale only. The resulting user services belong in the dotfiles.

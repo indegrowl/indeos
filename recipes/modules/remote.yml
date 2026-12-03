@@ -6,6 +6,7 @@ modules:
     install:
       packages:
         - openssh-server
+        - mosh # the laptop reaches bastion with mosh over Tailscale
         - tailscale
         - firewalld
         - avahi

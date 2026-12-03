@@ -48,17 +48,20 @@ check_desktop() {
 check_remote() {
   local sshT='ssh-keygen -A >/dev/null 2>&1; sshd -T -C user=indegrowl,host=x'
   assert_pkg openssh-server tailscale firewalld avahi nss-mdns
+  # mosh for the laptop; bastion ends a mosh session 10 minutes after the laptop goes quiet (Review Focus 3)
+  assert_pkg mosh
+  check "sshd: mosh timeout from Tailscale" "$sshT,addr=100.101.1.2 | grep -qix 'setenv MOSH_SERVER_NETWORK_TMOUT=600'"
   assert_enabled sshd.service
   assert_enabled tailscaled.service
   assert_enabled avahi-daemon.service
   assert_enabled firewalld.service
   # Password SSH only from Tailscale; root never (Review Focus 1)
-  check "sshd: password auth from Tailscale IPv4" "$sshT,addr=100.101.1.2 | grep -qx 'passwordauthentication yes'"
-  check "sshd: password auth from Tailscale IPv6" "$sshT,addr=fd7a:115c:a1e0::5 | grep -qx 'passwordauthentication yes'"
-  check "sshd: no password auth from LAN"         "$sshT,addr=192.168.1.50 | grep -qx 'passwordauthentication no'"
-  check "sshd: no keyboard-interactive from LAN"  "$sshT,addr=192.168.1.50 | grep -qx 'kbdinteractiveauthentication no'"
-  check "sshd: no root login from Tailscale"      "$sshT,addr=100.101.1.2 | grep -qx 'permitrootlogin no'"
-  check "sshd: no root login from LAN"            "$sshT,addr=192.168.1.50 | grep -qx 'permitrootlogin no'"
+  check "sshd: password auth from Tailscale IPv4" "$sshT,addr=100.101.1.2 | grep -qix 'passwordauthentication yes'"
+  check "sshd: password auth from Tailscale IPv6" "$sshT,addr=fd7a:115c:a1e0::5 | grep -qix 'passwordauthentication yes'"
+  check "sshd: no password auth from LAN"         "$sshT,addr=192.168.1.50 | grep -qix 'passwordauthentication no'"
+  check "sshd: no keyboard-interactive from LAN"  "$sshT,addr=192.168.1.50 | grep -qix 'kbdinteractiveauthentication no'"
+  check "sshd: no root login from Tailscale"      "$sshT,addr=100.101.1.2 | grep -qix 'permitrootlogin no'"
+  check "sshd: no root login from LAN"            "$sshT,addr=192.168.1.50 | grep -qix 'permitrootlogin no'"
   # Firewall: LAN zone has streaming + mDNS only, Tailscale fully trusted
   assert_enabled bastion-firewall-zone.service
   check "boot unit resets a drifted default zone to bastion-lan before firewalld" \
