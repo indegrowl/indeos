@@ -14,6 +14,7 @@ modules:
         - foot
         - mesa-dri-drivers
         - jetbrains-mono-fonts
+        - adwaita-mono-fonts
         - NetworkManager
         - NetworkManager-wifi
         - NetworkManager-tui

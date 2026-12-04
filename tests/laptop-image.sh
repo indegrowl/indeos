@@ -14,7 +14,7 @@ check_base() {
 }
 
 check_desktop() {
-  assert_pkg sway swayidle foot mesa-dri-drivers jetbrains-mono-fonts NetworkManager NetworkManager-wifi \
+  assert_pkg sway swayidle foot mesa-dri-drivers jetbrains-mono-fonts adwaita-mono-fonts NetworkManager NetworkManager-wifi \
              NetworkManager-tui iwlwifi-mvm-firmware intel-gpu-firmware tailscale mosh openssh-clients openssh-server sudo procps-ng
   assert_no_pkg pipewire pulseaudio bluez cups avahi ModemManager flatpak udisks2 sddm greetd power-profiles-daemon tuned
   # No password on this laptop, so no screen locker (swayidle only blanks the screen)
@@ -42,6 +42,8 @@ check_desktop() {
   assert_grep '^default_border none$' $sw
   assert_grep '^default_floating_border none$' $sw
   assert_grep '^bar bar-0 status_command /usr/libexec/indeos-remote/status$' $sw
+  assert_grep '^output \* scale 2$' $sw
+  assert_grep '^font=Adwaita Mono:size=14.5$' /etc/xdg/foot/foot.ini
   check "status script runs" "test -x /usr/libexec/indeos-remote/status && /usr/libexec/indeos-remote/status --once | grep -q 'Battery'"
   check "sudoers valid and passwordless for wheel" "visudo -cf /etc/sudoers.d/indeos-remote && grep -qx '%wheel ALL=(ALL) NOPASSWD: ALL' /etc/sudoers.d/indeos-remote"
 }
