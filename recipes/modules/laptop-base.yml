@@ -15,6 +15,7 @@ modules:
         - mesa-dri-drivers
         - jetbrains-mono-fonts
         - adwaita-mono-fonts
+        - brightnessctl
         - NetworkManager
         - NetworkManager-wifi
         - NetworkManager-tui

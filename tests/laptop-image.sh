@@ -14,7 +14,7 @@ check_base() {
 }
 
 check_desktop() {
-  assert_pkg sway swayidle foot mesa-dri-drivers jetbrains-mono-fonts adwaita-mono-fonts NetworkManager NetworkManager-wifi \
+  assert_pkg sway swayidle foot mesa-dri-drivers jetbrains-mono-fonts adwaita-mono-fonts brightnessctl NetworkManager NetworkManager-wifi \
              NetworkManager-tui iwlwifi-mvm-firmware intel-gpu-firmware tailscale mosh openssh-clients openssh-server sudo procps-ng
   assert_no_pkg pipewire pulseaudio bluez cups avahi ModemManager flatpak udisks2 sddm greetd power-profiles-daemon tuned
   # No password on this laptop, so no screen locker (swayidle only blanks the screen)
