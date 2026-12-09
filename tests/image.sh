@@ -111,7 +111,7 @@ check_ai_agents() {
 }
 
 check_apps() {
-  assert_pkg qutebrowser dolphin obs-studio-plugin-vkcapture-hook-libs
+  assert_pkg qutebrowser dolphin blender obs-studio-plugin-vkcapture-hook-libs
   # build123d's OCP/OpenCascade wheels load these at import time
   assert_pkg mesa-libGL libglvnd-glx fontconfig libX11 libXrender libXext
   check "nchat installed" "nchat --version"

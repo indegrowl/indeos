@@ -7,6 +7,8 @@ modules:
         # qutebrowser is an RPM so userscripts like qute-pass can reach host tools
         - qutebrowser
         - dolphin
+        # Fedora's build has Cycles HIP (pulls in rocm-hip), so it renders on the RX 9070 XT
+        - blender
         # Host side of OBS game capture (the Flatpak plugin receives it)
         - obs-studio-plugin-vkcapture-hook-libs
         # build123d: OCP/OpenCascade wheels load these at import time
